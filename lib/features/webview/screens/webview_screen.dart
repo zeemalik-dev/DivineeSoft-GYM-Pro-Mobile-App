@@ -3,13 +3,14 @@ import 'dart:async';
 
 import 'package:divineesoft_gym_pro_app/core/constants/security/url_policy.dart';
 import 'package:divineesoft_gym_pro_app/core/constants/utils/external_url_launcher.dart';
+import 'package:divineesoft_gym_pro_app/core/services/app_session_service.dart';
+import 'package:divineesoft_gym_pro_app/features/onboarding/screens/onboarding_screen.dart';
 import 'package:divineesoft_gym_pro_app/features/webview/presentation/cubit/webview_cubit.dart';
 import 'package:divineesoft_gym_pro_app/features/webview/presentation/cubit/webview_state.dart';
 import 'package:divineesoft_gym_pro_app/features/widgets/portal_error_view.dart';
 import 'package:divineesoft_gym_pro_app/features/widgets/portal_loading.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -18,7 +19,10 @@ import '../../../../app/app_theme.dart';
 import '../../../../core/constants/app_config.dart';
 
 class WebViewScreen extends StatefulWidget {
-  const WebViewScreen({super.key});
+  final String? initialUrl;
+  final String? bearerToken;
+
+  const WebViewScreen({super.key, this.initialUrl, this.bearerToken});
 
   @override
   State<WebViewScreen> createState() => _WebViewScreenState();
@@ -64,8 +68,8 @@ class _WebViewScreenState extends State<WebViewScreen>
           _loadTimeout = Timer(AppConfig.pageLoadTimeout, () {
             if (mounted && _isPageLoading) {
               context.read<WebViewCubit>().onPageError(
-                    'The portal is taking too long to respond. Please try again.',
-                  );
+                'The portal is taking too long to respond. Please try again.',
+              );
             }
           });
 
@@ -85,8 +89,8 @@ class _WebViewScreenState extends State<WebViewScreen>
           _loadTimeout?.cancel();
           setState(() => _isPageLoading = false);
           context.read<WebViewCubit>().onPageError(
-                'Unable to load GYM Pro. Please check your connection and try again.',
-              );
+            'Unable to load GYM Pro. Please check your connection and try again.',
+          );
         },
         onNavigationRequest: (request) {
           final uri = Uri.tryParse(request.url);
@@ -106,7 +110,18 @@ class _WebViewScreenState extends State<WebViewScreen>
       ),
     );
 
-    _controller.loadRequest(Uri.parse(AppConfig.startUrl));
+    final baseUri = Uri.parse(widget.initialUrl ?? AppConfig.startUrl);
+    final token = widget.bearerToken;
+    if (token != null && token.isNotEmpty) {
+      final updatedParams = Map<String, String>.from(baseUri.queryParameters)
+        ..['token'] = token;
+      _controller.loadRequest(
+        baseUri.replace(queryParameters: updatedParams),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+    } else {
+      _controller.loadRequest(baseUri);
+    }
   }
 
   Future<void> _configureAndroidFilePicker() async {
@@ -135,22 +150,31 @@ class _WebViewScreenState extends State<WebViewScreen>
   }
 
   Future<void> _reload() async {
-    final online = await context
-        .read<WebViewCubit>()
-        .checkConnection(updateState: false);
+    final online = await context.read<WebViewCubit>().checkConnection(
+      updateState: false,
+    );
 
     if (!mounted) return;
 
     if (!online) {
       context.read<WebViewCubit>().onPageError(
-            'The GYM Pro portal is currently unreachable.',
-          );
+        'The GYM Pro portal is currently unreachable.',
+      );
       return;
     }
 
     context.read<WebViewCubit>().setRefreshing();
     setState(() => _isPageLoading = true);
     await _controller.reload();
+  }
+
+  Future<void> _logout() async {
+    await context.read<AppSessionService>().clearSession();
+    if (!mounted) return;
+    await Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const OnboardingScreen()),
+      (_) => false,
+    );
   }
 
   Future<void> _handleBack() async {
@@ -219,7 +243,8 @@ class _WebViewScreenState extends State<WebViewScreen>
               if (state.status == PortalStatus.failed) {
                 return PortalErrorView(
                   title: 'Unable to load GYM Pro',
-                  message: state.errorMessage ??
+                  message:
+                      state.errorMessage ??
                       'Something went wrong while opening the portal.',
                   icon: Icons.wifi_off_rounded,
                   onRetry: _reload,
@@ -240,15 +265,68 @@ class _WebViewScreenState extends State<WebViewScreen>
                       top: MediaQuery.paddingOf(context).top + 8,
                       right: 12,
                       child: Material(
-                        color: Colors.black.withOpacity(0.35),
+                        color: Colors.black.withValues(alpha: 0.45),
                         borderRadius: BorderRadius.circular(24),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(24),
-                          onTap: _reload,
+                        child: PopupMenuButton<String>(
+                          tooltip: 'Portal menu',
+                          color: AppTheme.card,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: const BorderSide(color: AppTheme.border),
+                          ),
+                          onSelected: (value) {
+                            if (value == 'refresh') {
+                              _reload();
+                            } else if (value == 'logout') {
+                              _logout();
+                            }
+                          },
+                          itemBuilder: (_) => const [
+                            PopupMenuItem<String>(
+                              value: 'refresh',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.refresh_rounded,
+                                    size: 18,
+                                    color: AppTheme.foreground,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Text(
+                                    'Refresh',
+                                    style: TextStyle(
+                                      color: AppTheme.foreground,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuItem<String>(
+                              value: 'logout',
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.logout_rounded,
+                                    size: 18,
+                                    color: AppTheme.primary,
+                                  ),
+                                  SizedBox(width: 10),
+                                  Text(
+                                    'Logout',
+                                    style: TextStyle(
+                                      color: AppTheme.primary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           child: const Padding(
                             padding: EdgeInsets.all(9),
                             child: Icon(
-                              Icons.refresh_rounded,
+                              Icons.more_vert_rounded,
                               color: Colors.white,
                               size: 19,
                             ),

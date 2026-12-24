@@ -1,65 +1,101 @@
-// features/webview/screens/tabs/cashflow_invoices_tab.dart
+import 'package:divineesoft_gym_pro_app/features/member_portal/data/member_portal_models.dart';
 import 'package:flutter/material.dart';
 
 class CashflowInvoicesTab extends StatelessWidget {
-  const CashflowInvoicesTab({super.key});
+  final List<MemberPaymentRecord> payments;
+  final MemberProfile? member;
+  final MemberGymInfo? gym;
+
+  const CashflowInvoicesTab({
+    super.key,
+    required this.payments,
+    required this.member,
+    required this.gym,
+  });
+
+  String _formatDate(DateTime? dt) {
+    if (dt == null) return '—';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final local = dt.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    return '$day ${months[local.month - 1]} ${local.year}';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final currency = gym?.currency.isNotEmpty == true ? gym!.currency : 'PKR';
+    final paidToDate = payments.fold<num>(0, (sum, p) => sum + p.amount);
+    final outstandingDues = member?.dueAmount ?? 0;
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       child: Column(
         children: [
-          // ─── Summary tiles 2x2 ───
           Row(
-            children: const [
-              Expanded(
-                child: _SummaryTile(
-                  label: 'Total Fee',
-                  value: 'PKR 2,500',
-                  icon: Icons.account_balance_wallet_rounded,
-                  color: Color(0xFF1B2435),
-                ),
-              ),
-              SizedBox(width: 10),
+            children: [
               Expanded(
                 child: _SummaryTile(
                   label: 'Paid to Date',
-                  value: 'PKR 2,500',
+                  value: '$currency $paidToDate',
                   icon: Icons.check_circle_rounded,
-                  color: Color(0xFF2E7D32),
+                  color: const Color(0xFF2E7D32),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SummaryTile(
+                  label: 'Outstanding Dues',
+                  value: '$currency $outstandingDues',
+                  icon: Icons.pending_rounded,
+                  color: outstandingDues > 0
+                      ? const Color(0xFFE53935)
+                      : const Color(0xFF1B2435),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 10),
           Row(
-            children: const [
-              Expanded(
-                child: _SummaryTile(
-                  label: 'Outstanding Dues',
-                  value: 'PKR 0',
-                  icon: Icons.pending_rounded,
-                  color: Color(0xFFE53935),
-                ),
-              ),
-              SizedBox(width: 10),
+            children: [
               Expanded(
                 child: _SummaryTile(
                   label: 'Invoices Issued',
-                  value: '2',
+                  value: '${payments.length}',
                   icon: Icons.receipt_long_rounded,
-                  color: Color(0xFF1B2435),
+                  color: const Color(0xFF1B2435),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _SummaryTile(
+                  label: 'Latest Payment',
+                  value: payments.isNotEmpty
+                      ? _formatDate(payments.first.paidOn)
+                      : '—',
+                  icon: Icons.calendar_today_rounded,
+                  color: const Color(0xFF1B2435),
                 ),
               ),
             ],
           ),
           const SizedBox(height: 20),
 
-          // ─── Section title ───
           Row(
-            children: const [
-              Text(
+            children: [
+              const Text(
                 'TRANSACTIONS',
                 style: TextStyle(
                   fontSize: 11.5,
@@ -68,10 +104,10 @@ class CashflowInvoicesTab extends StatelessWidget {
                   letterSpacing: 1.2,
                 ),
               ),
-              Spacer(),
+              const Spacer(),
               Text(
-                '2 entries',
-                style: TextStyle(
+                '${payments.length} ${payments.length == 1 ? 'entry' : 'entries'}',
+                style: const TextStyle(
                   fontSize: 11.5,
                   color: Color(0xFF7A8AA0),
                   fontWeight: FontWeight.w600,
@@ -81,24 +117,41 @@ class CashflowInvoicesTab extends StatelessWidget {
           ),
           const SizedBox(height: 12),
 
-          // ─── Transaction cards ───
-          const _TransactionCard(
-            invoice: 'INV-752477',
-            date: '05 Dec 2026',
-            type: 'DUE CLEARANCE',
-            method: 'CASH',
-            amount: 'PKR 1,500',
-            receivedBy: 'Zeeshan Malik',
-          ),
-          const SizedBox(height: 12),
-          const _TransactionCard(
-            invoice: 'INV-974818',
-            date: '04 Dec 2026',
-            type: 'MEMBERSHIP',
-            method: 'CASH',
-            amount: 'PKR 1,000',
-            receivedBy: 'Zeeshan Malik',
-          ),
+          if (payments.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE8ECF2)),
+              ),
+              child: const Center(
+                child: Text(
+                  'No payment invoices found.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: Color(0xFF7A8AA0),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            )
+          else
+            for (final payment in payments) ...[
+              _TransactionCard(
+                invoice: payment.invoiceNo,
+                date: _formatDate(payment.paidOn),
+                type: payment.paymentType.toUpperCase(),
+                method: payment.method.toUpperCase(),
+                amount: '$currency ${payment.amount}',
+                plan: payment.plan.isNotEmpty
+                    ? payment.plan.toUpperCase()
+                    : '—',
+                dueRemaining: '$currency ${payment.dueRemaining}',
+              ),
+              const SizedBox(height: 12),
+            ],
         ],
       ),
     );
@@ -128,7 +181,7 @@ class _SummaryTile extends StatelessWidget {
         border: Border.all(color: const Color(0xFFE8ECF2)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.04),
+            color: Colors.black.withValues(alpha: 0.04),
             blurRadius: 12,
             offset: const Offset(0, 4),
           ),
@@ -143,7 +196,7 @@ class _SummaryTile extends StatelessWidget {
                 width: 26,
                 height: 26,
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.10),
+                  color: color.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(icon, size: 14, color: color),
@@ -165,8 +218,10 @@ class _SummaryTile extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 16.5,
+              fontSize: 15.5,
               fontWeight: FontWeight.w800,
               color: color,
             ),
@@ -183,7 +238,8 @@ class _TransactionCard extends StatelessWidget {
   final String type;
   final String method;
   final String amount;
-  final String receivedBy;
+  final String plan;
+  final String dueRemaining;
 
   const _TransactionCard({
     required this.invoice,
@@ -191,7 +247,8 @@ class _TransactionCard extends StatelessWidget {
     required this.type,
     required this.method,
     required this.amount,
-    required this.receivedBy,
+    required this.plan,
+    required this.dueRemaining,
   });
 
   @override
@@ -204,7 +261,7 @@ class _TransactionCard extends StatelessWidget {
         border: Border.all(color: const Color(0xFFE8ECF2)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),
@@ -213,7 +270,6 @@ class _TransactionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Top row: invoice + amount
           Row(
             children: [
               Container(
@@ -222,7 +278,7 @@ class _TransactionCard extends StatelessWidget {
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFE53935).withOpacity(0.10),
+                  color: const Color(0xFFE53935).withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
@@ -248,59 +304,34 @@ class _TransactionCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           const Divider(height: 1, color: Color(0xFFEEF1F6)),
-          const SizedBox(height: 14),
-
-          // Detail rows
-          _DetailRow(
-            icon: Icons.calendar_today_rounded,
-            label: 'Date',
-            value: date,
-          ),
-          const SizedBox(height: 10),
-          _DetailRow(
-            icon: Icons.category_rounded,
-            label: 'Type',
-            value: type,
-          ),
-          const SizedBox(height: 10),
-          _DetailRow(
-            icon: Icons.payments_rounded,
-            label: 'Method',
-            value: method,
-          ),
-          const SizedBox(height: 10),
-          _DetailRow(
-            icon: Icons.person_rounded,
-            label: 'Received By',
-            value: receivedBy,
-          ),
+          const SizedBox(height: 12),
+          _MetaRow(label: 'Date', value: date),
+          const SizedBox(height: 6),
+          _MetaRow(label: 'Type / Method', value: '$type • $method'),
+          const SizedBox(height: 6),
+          _MetaRow(label: 'Plan', value: plan),
+          const SizedBox(height: 6),
+          _MetaRow(label: 'Due Remaining', value: dueRemaining),
         ],
       ),
     );
   }
 }
 
-class _DetailRow extends StatelessWidget {
-  final IconData icon;
+class _MetaRow extends StatelessWidget {
   final String label;
   final String value;
 
-  const _DetailRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  const _MetaRow({required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
     return Row(
       children: [
-        Icon(icon, size: 14, color: const Color(0xFF7A8AA0)),
-        const SizedBox(width: 8),
         Text(
           label,
           style: const TextStyle(
-            fontSize: 12.5,
+            fontSize: 12,
             color: Color(0xFF7A8AA0),
             fontWeight: FontWeight.w600,
           ),
@@ -309,9 +340,9 @@ class _DetailRow extends StatelessWidget {
         Text(
           value,
           style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
             color: Color(0xFF1B2435),
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],

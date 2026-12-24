@@ -1,13 +1,6 @@
-
-
-
 import 'package:divineesoft_gym_pro_app/core/constants/app_config.dart';
 
-enum UrlAction {
-  internal,
-  external,
-  block,
-}
+enum UrlAction { internal, external, block }
 
 class UrlPolicy {
   UrlPolicy._();
@@ -15,8 +8,7 @@ class UrlPolicy {
   static UrlAction classify(Uri uri) {
     final host = uri.host.toLowerCase();
 
-    if (uri.scheme == 'https' &&
-        AppConfig.trustedWebViewHosts.contains(host)) {
+    if (uri.scheme == 'https' && AppConfig.trustedWebViewHosts.contains(host)) {
       return UrlAction.internal;
     }
 

@@ -1,4 +1,4 @@
-package com.example.divineesoft_gym_pro_app
+package com.divineesoftgym.divineesoftgym
 
 import io.flutter.embedding.android.FlutterActivity
 

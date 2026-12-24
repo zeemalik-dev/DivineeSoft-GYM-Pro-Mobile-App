@@ -1,27 +1,118 @@
-// features/webview/screens/tabs/membership_details_tab.dart
+import 'package:divineesoft_gym_pro_app/features/member_portal/data/member_portal_models.dart';
 import 'package:flutter/material.dart';
 
 class MembershipDetailsTab extends StatelessWidget {
-  const MembershipDetailsTab({super.key});
+  final MemberProfile? member;
+  final MemberGymInfo? gym;
+
+  const MembershipDetailsTab({
+    super.key,
+    required this.member,
+    required this.gym,
+  });
+
+  String _formatDate(DateTime? dt) {
+    if (dt == null) return '—';
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final local = dt.toLocal();
+    final day = local.day.toString().padLeft(2, '0');
+    return '$day ${months[local.month - 1]} ${local.year}';
+  }
+
+  _StatusBannerStyle _bannerStyle(MemberProfile m) {
+    final currency = gym?.currency.isNotEmpty == true ? gym!.currency : 'PKR';
+    final expiry = _formatDate(m.expiryDate);
+
+    return switch (m.status.toLowerCase()) {
+      'due' => _StatusBannerStyle(
+        title: 'Payment Due',
+        subtitle: m.dueAmount > 0
+            ? 'Outstanding balance: $currency ${m.dueAmount} • Expires $expiry'
+            : '${m.daysRemaining ?? 0} days remaining • Expires $expiry',
+        icon: Icons.warning_amber_rounded,
+        bgColors: const [Color(0xFFFFF8E1), Color(0xFFFFECB3)],
+        borderColor: const Color(0xFFFFCC80),
+        accentColor: const Color(0xFFF57C00),
+        titleColor: const Color(0xFFE65100),
+      ),
+      'expired' => _StatusBannerStyle(
+        title: 'Membership Expired',
+        subtitle: 'Expired on $expiry • Please renew at your gym branch',
+        icon: Icons.error_outline_rounded,
+        bgColors: const [Color(0xFFFFEBEE), Color(0xFFFFCDD2)],
+        borderColor: const Color(0xFFEF9A9A),
+        accentColor: const Color(0xFFD32F2F),
+        titleColor: const Color(0xFFB71C1C),
+      ),
+      'frozen' => const _StatusBannerStyle(
+        title: 'Membership Frozen',
+        subtitle: 'Your membership is currently paused.',
+        icon: Icons.ac_unit_rounded,
+        bgColors: [Color(0xFFE3F2FD), Color(0xFFBBDEFB)],
+        borderColor: Color(0xFF90CAF9),
+        accentColor: Color(0xFF1976D2),
+        titleColor: Color(0xFF0D47A1),
+      ),
+      _ => _StatusBannerStyle(
+        title: 'Membership Active',
+        subtitle: m.daysRemaining != null
+            ? '${m.daysRemaining} days remaining • Expires $expiry'
+            : 'Expires $expiry',
+        icon: Icons.check_rounded,
+        bgColors: const [Color(0xFFE8F5E9), Color(0xFFF1F8E9)],
+        borderColor: const Color(0xFFA5D6A7),
+        accentColor: const Color(0xFF2E7D32),
+        titleColor: const Color(0xFF1B5E20),
+      ),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
+    final m = member;
+    if (m == null) {
+      return const Center(
+        child: Text(
+          'No membership data available.',
+          style: TextStyle(color: Color(0xFF7A8AA0)),
+        ),
+      );
+    }
+
+    final banner = _bannerStyle(m);
+    final currency = gym?.currency.isNotEmpty == true ? gym!.currency : 'PKR';
+    final durationText = m.daysRemaining == null
+        ? (m.status.toLowerCase() == 'frozen' ? 'Frozen' : '—')
+        : (m.daysRemaining! < 0
+              ? 'Expired (${m.daysRemaining!.abs()} days ago)'
+              : '${m.daysRemaining} days remaining');
+
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       child: Column(
         children: [
-          // ─── Status banner ───
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFFE8F5E9), Color(0xFFF1F8E9)],
-              ),
+              gradient: LinearGradient(colors: banner.bgColors),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0xFFA5D6A7)),
+              border: Border.all(color: banner.borderColor),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF4CAF50).withOpacity(0.14),
+                  color: banner.accentColor.withValues(alpha: 0.14),
                   blurRadius: 16,
                   offset: const Offset(0, 6),
                 ),
@@ -32,35 +123,31 @@ class MembershipDetailsTab extends StatelessWidget {
                 Container(
                   width: 40,
                   height: 40,
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: Color(0xFF2E7D32),
+                    color: banner.accentColor,
                   ),
-                  child: const Icon(
-                    Icons.check_rounded,
-                    color: Colors.white,
-                    size: 22,
-                  ),
+                  child: Icon(banner.icon, color: Colors.white, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    children: const [
+                    children: [
                       Text(
-                        'Membership Active',
+                        banner.title,
                         style: TextStyle(
                           fontSize: 14.5,
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF1B5E20),
+                          color: banner.titleColor,
                         ),
                       ),
-                      SizedBox(height: 3),
+                      const SizedBox(height: 3),
                       Text(
-                        '13 days remaining • Expires 03 Jan 2027',
+                        banner.subtitle,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF2E7D32),
+                          color: banner.accentColor,
                           height: 1.35,
                         ),
                       ),
@@ -72,53 +159,81 @@ class MembershipDetailsTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
 
-          // ─── Plan & Subscription ───
-          const _InfoCard(
+          _InfoCard(
             title: 'Plan & Subscription',
             icon: Icons.card_membership_rounded,
-            accent: Color(0xFFE53935),
+            accent: const Color(0xFFE53935),
             rows: [
-              ('Plan', 'MONTHLY'),
-              ('Start Date', '04 Dec 2026'),
-              ('Expiry Date', '03 Jan 2027'),
-              ('Duration Status', '13 days remaining'),
-              (
-                'Renewal Eligibility',
-                'Available (Early Renewal & Upgrades Supported)',
-              ),
+              ('Plan', m.plan.isEmpty ? '—' : m.plan.toUpperCase()),
+              ('Start Date', _formatDate(m.startDate)),
+              ('Expiry Date', _formatDate(m.expiryDate)),
+              ('Duration Status', durationText),
+              ('Due Amount', '$currency ${m.dueAmount}'),
             ],
           ),
           const SizedBox(height: 14),
 
-          // ─── Coaching & Trainer ───
-          const _InfoCard(
+          _InfoCard(
             title: 'Coaching & Trainer',
             icon: Icons.person_outline_rounded,
-            accent: Color(0xFFF9A825),
+            accent: const Color(0xFFF9A825),
             rows: [
-              ('Personal Trainer', 'None'),
-              ('Admission Date', '04 Dec 2026'),
-              ('Freeze Policy', 'Allowed with standard fee'),
+              (
+                'Personal Trainer',
+                m.withTrainer && m.trainerName.isNotEmpty
+                    ? m.trainerName
+                    : 'None',
+              ),
+              if (m.trainerMode != null && m.trainerMode!.isNotEmpty)
+                ('Trainer Mode', m.trainerMode!),
+              if (m.trainerExpiryDate != null)
+                ('Trainer Expiry', _formatDate(m.trainerExpiryDate)),
+              ('Admission Date', _formatDate(m.admittedAt)),
             ],
           ),
-          const SizedBox(height: 14),
-
-          // ─── Demographics ───
-          const _InfoCard(
-            title: 'Demographics & Contact',
-            icon: Icons.contact_mail_outlined,
-            accent: Color(0xFF546E7A),
-            rows: [
-              ('Phone Number', '03146256754'),
-              ('CNIC / ID', 'Not provided'),
-              ('Emergency Contact', 'Not provided'),
-              ('Address', 'Not provided'),
-            ],
-          ),
+          if (gym != null) ...[
+            const SizedBox(height: 14),
+            _InfoCard(
+              title: 'Gym Branch',
+              icon: Icons.storefront_rounded,
+              accent: const Color(0xFF546E7A),
+              rows: [
+                ('Branch Name', gym!.name.isEmpty ? '—' : gym!.name),
+                (
+                  'Branch Code',
+                  gym!.branchCode.isEmpty ? '—' : gym!.branchCode,
+                ),
+                ('City', gym!.city.isEmpty ? '—' : gym!.city),
+                if (gym!.openingTime.isNotEmpty && gym!.closingTime.isNotEmpty)
+                  ('Hours', '${gym!.openingTime} – ${gym!.closingTime}'),
+                if (gym!.phone.isNotEmpty) ('Phone', gym!.phone),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
+}
+
+class _StatusBannerStyle {
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final List<Color> bgColors;
+  final Color borderColor;
+  final Color accentColor;
+  final Color titleColor;
+
+  const _StatusBannerStyle({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.bgColors,
+    required this.borderColor,
+    required this.accentColor,
+    required this.titleColor,
+  });
 }
 
 class _InfoCard extends StatelessWidget {
@@ -145,7 +260,7 @@ class _InfoCard extends StatelessWidget {
         border: Border.all(color: const Color(0xFFE8ECF2)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 16,
             offset: const Offset(0, 6),
           ),
@@ -160,7 +275,7 @@ class _InfoCard extends StatelessWidget {
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: accent.withOpacity(0.12),
+                  color: accent.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(icon, size: 16, color: accent),
@@ -202,9 +317,8 @@ class _InfoCard extends StatelessWidget {
                       textAlign: TextAlign.right,
                       style: const TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w700,
                         color: Color(0xFF1B2435),
-                        height: 1.3,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
